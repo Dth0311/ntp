@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { banners, categories, company } from './data.js'
 import Icon from './Icon.jsx'
 import Admin from './Admin.jsx'
-import { useProducts } from './store.js'
+import { useProducts, useSite } from './store.js'
 
-function Header({ query, setQuery, onNav, cartCount }) {
+function Header({ company, query, setQuery, onNav }) {
   const [open, setOpen] = useState(false)
   const go = (id) => { setOpen(false); onNav(id) }
   return (
@@ -17,14 +16,15 @@ function Header({ query, setQuery, onNav, cartCount }) {
       </div>
       <div className="container nav">
         <a className="brand" href="#top" onClick={() => go('top')}>
-          <img src={company.logo} alt="BesCool" />
-          <div><b>BesCool</b><small>{company.name}</small></div>
+          <img src={company.logo} alt={company.brandName || 'BesCool'} />
+          <div><b>{company.brandName || 'BesCool'}</b><small>{company.name}</small></div>
         </a>
         <nav className={open ? 'menu open' : 'menu'}>
           <a href="#top" onClick={() => go('top')}>Trang chủ</a>
           <a href="#products" onClick={() => go('products')}>Sản phẩm</a>
           <a href="#about" onClick={() => go('about')}>Giới thiệu</a>
           <a href="#contact" onClick={() => go('contact')}>Liên hệ</a>
+          <a className="menu-admin" href="#/admin" onClick={() => setOpen(false)}>Quản trị</a>
         </nav>
         <div className="search">
           <input value={query} placeholder="Tìm sản phẩm..." onChange={(e) => { setQuery(e.target.value); onNav('products', true) }} />
@@ -35,26 +35,31 @@ function Header({ query, setQuery, onNav, cartCount }) {
   )
 }
 
-function Slider() {
-  const n = banners.length
+function Slider({ banners, seconds }) {
+  const list = banners.length ? banners : []
+  const n = list.length
+  const ms = Math.max(1000, (Number(seconds) || 3) * 1000)
   const [i, setI] = useState(0)
   const [paused, setPaused] = useState(false)
   const [drag, setDrag] = useState(0)
   const startX = useRef(null)
-  const go = (k) => setI(((k % n) + n) % n)
+  const safeI = n ? i % n : 0
+  const go = (k) => n && setI(((k % n) + n) % n)
 
-  useEffect(() => { banners.forEach((b) => { new Image().src = b.img }) }, [])
+  useEffect(() => { list.forEach((b) => { if (b.img) new Image().src = b.img }) }, [list])
   useEffect(() => {
-    if (paused) return
-    const t = setTimeout(() => go(i + 1), 5000)
+    if (paused || n <= 1) return
+    const t = setTimeout(() => go(safeI + 1), ms)
     return () => clearTimeout(t)
-  }, [i, paused])
+  }, [safeI, paused, n, ms])
+
+  if (!n) return null
 
   const down = (e) => { startX.current = e.clientX; setPaused(true); e.currentTarget.setPointerCapture(e.pointerId) }
   const move = (e) => { if (startX.current !== null) setDrag(e.clientX - startX.current) }
   const up = () => {
     if (startX.current === null) return
-    if (drag < -50) go(i + 1); else if (drag > 50) go(i - 1)
+    if (drag < -50) go(safeI + 1); else if (drag > 50) go(safeI - 1)
     startX.current = null; setDrag(0); setPaused(false)
   }
 
@@ -62,74 +67,60 @@ function Slider() {
     <div className="slider" onMouseEnter={() => setPaused(true)} onMouseLeave={() => startX.current === null && setPaused(false)}>
       <div
         className={drag ? 'track dragging' : 'track'}
-        style={{ transform: `translate3d(calc(${-i * 100}% + ${drag}px),0,0)` }}
+        style={{ transform: `translate3d(calc(${-safeI * 100}% + ${drag}px),0,0)` }}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       >
-        {banners.map((b, k) => (
-          <div className="slide" key={k}>
+        {list.map((b, k) => (
+          <div className="slide" key={b.id || k}>
             <img src={b.img} alt="" draggable="false" />
           </div>
         ))}
       </div>
-      <button className="arrow prev" onClick={() => go(i - 1)} aria-label="Trước">‹</button>
-      <button className="arrow next" onClick={() => go(i + 1)} aria-label="Sau">›</button>
-      <div className="dots">
-        {banners.map((_, k) => (
-          <button key={k} className={k === i ? 'on' : ''} onClick={() => go(k)} aria-label={`Slide ${k + 1}`}>
-            {k === i && !paused && <i key={i} />}
-          </button>
-        ))}
-      </div>
+      {n > 1 && (
+        <>
+          <button className="arrow prev" onClick={() => go(safeI - 1)} aria-label="Trước">‹</button>
+          <button className="arrow next" onClick={() => go(safeI + 1)} aria-label="Sau">›</button>
+          <div className="dots">
+            {list.map((_, k) => (
+              <button key={k} className={k === safeI ? 'on' : ''} onClick={() => go(k)} aria-label={`Slide ${k + 1}`}>
+                {k === safeI && !paused && <i key={safeI} style={{ animationDuration: `${ms}ms` }} />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }
 
-function useReveal() {
-  useEffect(() => {
-    const els = document.querySelectorAll('.reveal')
-    if (!('IntersectionObserver' in window)) {
-      els.forEach((el) => el.classList.add('in'))
-      return
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add('in')
-            io.unobserve(e.target)
-          }
-        })
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
-    )
-    els.forEach((el) => io.observe(el))
-    return () => io.disconnect()
-  }, [])
-}
-
-function Hero() {
+function Hero({ site }) {
+  const { hero, company, banners, slideSeconds } = site
   return (
     <section className="hero" id="top">
       <span className="hero-corner tl" aria-hidden="true" />
       <span className="hero-corner tr" aria-hidden="true" />
       <span className="hero-corner bl" aria-hidden="true" />
       <span className="hero-corner br" aria-hidden="true" />
-      <div className="container hero-in">
-        <div className="hero-text">
-          <span className="badge">Giải pháp kho lạnh chuyên nghiệp</span>
-          <h1>Thiết bị điện lạnh công nghiệp <em>chính hãng</em></h1>
-          <p>Dàn nóng, dàn lạnh, cụm máy nén Bescool, Copeland, Donpos, Invotech… Tư vấn, lắp đặt và bảo hành tận nơi.</p>
-          <div className="actions">
-            <a className="btn primary" href="#products">Xem sản phẩm</a>
-            <a className="btn ghost hero-ghost" href={`tel:${company.phone}`}><Icon name="phone" size={16} /> Gọi {company.phoneText}</a>
+      <div className="container hero-wrap">
+        <div className="hero-in">
+          <div className="hero-text">
+            {hero.badge && <span className="badge">{hero.badge}</span>}
+            <h1>{hero.title} {hero.titleHighlight && <em>{hero.titleHighlight}</em>}</h1>
+            <p>{hero.subtitle}</p>
+            <div className="actions">
+              <a className="btn primary" href="#products">Xem sản phẩm</a>
+              <a className="btn ghost hero-ghost" href={`tel:${company.phone}`}><Icon name="phone" size={16} /> Gọi {company.phoneText}</a>
+            </div>
           </div>
-          <ul className="stats">
-            <li><b>100%</b><span>Hàng chính hãng</span></li>
-            <li><b>24/7</b><span>Hỗ trợ kỹ thuật</span></li>
-            <li><b>Toàn quốc</b><span>Giao hàng</span></li>
-          </ul>
+          <div className="hero-media">
+            <Slider banners={banners} seconds={slideSeconds} />
+          </div>
         </div>
-        <Slider />
+        <ul className="stats">
+          {hero.stats.map((st, idx) => (
+            <li key={idx}><b>{st.value}</b><span>{st.label}</span></li>
+          ))}
+        </ul>
       </div>
     </section>
   )
@@ -140,7 +131,7 @@ function Card({ p, onView, index }) {
     <article className="card" style={{ '--i': index }} onClick={() => onView(p)} role="button" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onView(p)}>
       <div className="thumb">
         <img loading="lazy" src={p.img} alt={p.name} />
-        <span className="tag">{p.brand}</span>
+        {p.brand && <span className="tag">{p.brand}</span>}
         {p.hp && <span className="hp-badge">{p.hp}</span>}
         <div className="thumb-overlay">
           <span className="quick-pill">Xem nhanh</span>
@@ -157,7 +148,7 @@ function Card({ p, onView, index }) {
   )
 }
 
-function Modal({ p, onClose }) {
+function Modal({ p, categories, company, onClose }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', k)
@@ -173,7 +164,7 @@ function Modal({ p, onClose }) {
           <img src={p.img} alt={p.name} />
         </div>
         <div className="modal-info">
-          <span className="tag static">{cat?.name}</span>
+          {cat && <span className="tag static">{cat.name}</span>}
           <h2>{p.name}</h2>
           <div className="modal-specs">
             <div className="spec-box brand-box">
@@ -204,21 +195,39 @@ function Modal({ p, onClose }) {
   )
 }
 
-function Products({ query }) {
+const PAGE_SIZES = [8, 12, 16, 0]
+
+function Products({ query, site }) {
   const products = useProducts()
+  const { categories, company } = site
   const [cat, setCat] = useState('all')
   const [brand, setBrand] = useState('all')
-  const [sort, setSort] = useState('default')
+  const [perPage, setPerPage] = useState(8)
+  const [page, setPage] = useState(1)
   const [view, setView] = useState(null)
   const brands = useMemo(() => [...new Set(products.map((p) => p.brand).filter(Boolean))], [products])
-  const list = useMemo(() => {
-    let l = products.filter((p) =>
+  const list = useMemo(() => (
+    products.filter((p) =>
       (cat === 'all' || p.category === cat) &&
       (brand === 'all' || p.brand === brand) &&
       p.name.toLowerCase().includes(query.trim().toLowerCase()))
-    if (sort === 'az') l = [...l].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-    return l
-  }, [products, cat, brand, sort, query])
+  ), [products, cat, brand, query])
+
+  const effectiveSize = perPage > 0 ? perPage : Math.max(1, list.length)
+  const totalPages = Math.max(1, Math.ceil(list.length / effectiveSize))
+  const safePage = Math.min(page, totalPages)
+  const pageItems = useMemo(
+    () => (perPage > 0 ? list.slice((safePage - 1) * perPage, safePage * perPage) : list),
+    [list, safePage, perPage]
+  )
+
+  useEffect(() => { setPage(1) }, [cat, brand, query, perPage])
+
+  const goPage = (p) => {
+    const next = Math.max(1, Math.min(totalPages, p))
+    setPage(next)
+    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' })
+  }
 
   return (
     <section className="section" id="products">
@@ -231,28 +240,42 @@ function Products({ query }) {
           ))}
         </div>
         <div className="filters">
-          <select value={brand} onChange={(e) => setBrand(e.target.value)}>
+          <select value={brand} onChange={(e) => setBrand(e.target.value)} aria-label="Lọc theo thương hiệu">
             <option value="all">Mọi thương hiệu</option>
             {brands.map((b) => <option key={b}>{b}</option>)}
           </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="default">Mặc định</option>
-            <option value="az">Tên A → Z</option>
+          <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))} aria-label="Số sản phẩm mỗi trang">
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>{n > 0 ? `${n} / trang` : 'Hiển thị tất cả'}</option>
+            ))}
           </select>
-          <span className="count">{list.length} sản phẩm</span>
+          <span className="count">{list.length} sản phẩm{totalPages > 1 ? ` · Trang ${safePage}/${totalPages}` : ''}</span>
         </div>
-        {list.length ? (
-          <div className="grid" key={`${cat}-${brand}-${sort}-${query}`}>
-            {list.map((p, idx) => <Card key={p.id} p={p} index={idx} onView={setView} />)}
-          </div>
+        {pageItems.length ? (
+          <>
+            <div className="grid" key={`${cat}-${brand}-${query}-${safePage}`}>
+              {pageItems.map((p, idx) => <Card key={p.id} p={p} index={idx} onView={setView} />)}
+            </div>
+            {totalPages > 1 && (
+              <nav className="pagination" aria-label="Phân trang sản phẩm">
+                <button className="pg-btn" disabled={safePage === 1} onClick={() => goPage(safePage - 1)} aria-label="Trang trước">‹</button>
+                {Array.from({ length: totalPages }, (_, k) => k + 1).map((n) => (
+                  <button key={n} className={n === safePage ? 'pg-btn on' : 'pg-btn'} onClick={() => goPage(n)} aria-current={n === safePage ? 'page' : undefined}>
+                    {n}
+                  </button>
+                ))}
+                <button className="pg-btn" disabled={safePage === totalPages} onClick={() => goPage(safePage + 1)} aria-label="Trang sau">›</button>
+              </nav>
+            )}
+          </>
         ) : <p className="empty">Không tìm thấy sản phẩm phù hợp.</p>}
       </div>
-      <Modal p={view} onClose={() => setView(null)} />
+      <Modal p={view} categories={categories} company={company} onClose={() => setView(null)} />
     </section>
   )
 }
 
-function CategoryTiles() {
+function CategoryTiles({ categories }) {
   const products = useProducts()
   return (
     <section className="section alt tiles-sec">
@@ -261,7 +284,7 @@ function CategoryTiles() {
           <a key={c.id} className="tile reveal" style={{ '--d': `${idx * 70}ms` }} href="#products">
             <span className="ico"><Icon name={c.icon} size={28} /></span>
             <h3>{c.name}</h3>
-            <small>{c.sub.length ? c.sub.join(' · ') : `${products.filter((p) => p.category === c.id).length} sản phẩm`}</small>
+            <small>{c.sub?.length ? c.sub.join(' · ') : `${products.filter((p) => p.category === c.id).length} sản phẩm`}</small>
           </a>
         ))}
       </div>
@@ -269,54 +292,52 @@ function CategoryTiles() {
   )
 }
 
-function About() {
-  const items = [
-    ['shield', 'Chính hãng', 'Sản phẩm rõ nguồn gốc, bảo hành đầy đủ.'],
-    ['tool', 'Kỹ thuật giàu kinh nghiệm', 'Tư vấn, lắp đặt, bảo trì kho lạnh trọn gói.'],
-    ['truck', 'Giao hàng nhanh', 'Vận chuyển toàn quốc, đúng hẹn.'],
-    ['message', 'Hỗ trợ tận tâm', 'Luôn sẵn sàng qua hotline và Facebook.'],
-  ]
+function About({ about, company }) {
   return (
     <section className="section dark-sec" id="about">
       <div className="container">
-        <div className="sec-head light reveal"><span className="eyebrow gold">Cam kết chất lượng</span><h2>Vì sao chọn Nam Thuận Phát</h2><p>{company.fullName}</p></div>
+        <div className="sec-head light reveal">
+          {about.eyebrow && <span className="eyebrow gold">{about.eyebrow}</span>}
+          <h2>{about.title}</h2>
+          <p>{company.fullName}</p>
+        </div>
         <div className="why">
-          {items.map(([i, t, d], idx) => <div key={t} className="why-item reveal" style={{ '--d': `${idx * 80}ms` }}><span><Icon name={i} size={30} /></span><h3>{t}</h3><p>{d}</p></div>)}
+          {about.items.map((it, idx) => (
+            <div key={idx} className="why-item reveal" style={{ '--d': `${idx * 80}ms` }}>
+              <span><Icon name={it.icon} size={30} /></span>
+              <h3>{it.title}</h3>
+              <p>{it.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
     </section>
   )
 }
 
-function Contact() {
-  const [sent, setSent] = useState(false)
-  const submit = (e) => {
-    e.preventDefault()
-    const f = new FormData(e.target)
-    const body = `Họ tên: ${f.get('name')}\nSĐT: ${f.get('phone')}\n\n${f.get('msg')}`
-    window.location.href = `mailto:${company.email}?subject=${encodeURIComponent('Yêu cầu tư vấn')}&body=${encodeURIComponent(body)}`
-    setSent(true)
-  }
+function Contact({ company }) {
+  const mapUrl = company.mapEmbedUrl?.trim()
+    ? company.mapEmbedUrl.trim()
+    : `https://maps.google.com/maps?q=${encodeURIComponent(company.address)}&output=embed`
   return (
     <section className="section" id="contact">
       <div className="container contact">
-        <div>
-          <div className="sec-head left"><h2>Liên hệ</h2><p>Liên hệ để được tư vấn miễn phí</p></div>
-          <ul className="info">
-            <li><Icon name="pin" /> {company.address}</li>
-            <li><Icon name="phone" /> <a href={`tel:${company.phone}`}>{company.phoneText}</a></li>
-            <li><Icon name="mail" /> <a href={`mailto:${company.email}`}>{company.email}</a></li>
-            <li><Icon name="facebook" /> <a href={company.facebook} target="_blank" rel="noreferrer">Facebook</a></li>
+        <div className="contact-info">
+          <div className="sec-head left reveal">
+            <span className="eyebrow">Hỗ trợ & chỉ đường</span>
+            <h2>Liên hệ</h2>
+            <p>Liên hệ để được tư vấn miễn phí</p>
+          </div>
+          <ul className="info reveal">
+            <li><span className="info-ico"><Icon name="pin" /></span><div><small>Địa chỉ</small><span>{company.address}</span></div></li>
+            <li><span className="info-ico"><Icon name="phone" /></span><div><small>Hotline</small><a href={`tel:${company.phone}`}>{company.phoneText}</a></div></li>
+            <li><span className="info-ico"><Icon name="mail" /></span><div><small>Email</small><a href={`mailto:${company.email}`}>{company.email}</a></div></li>
+            <li><span className="info-ico"><Icon name="facebook" /></span><div><small>Mạng xã hội</small><a href={company.facebook} target="_blank" rel="noreferrer">Facebook {company.brandName || 'BesCool'}</a></div></li>
           </ul>
-          <iframe title="Bản đồ" loading="lazy" src={`https://maps.google.com/maps?q=${encodeURIComponent(company.address)}&output=embed`} />
         </div>
-        <form onSubmit={submit}>
-          <input name="name" placeholder="Họ và tên" required />
-          <input name="phone" placeholder="Số điện thoại" required pattern="[0-9+ .]{8,15}" />
-          <textarea name="msg" rows="5" placeholder="Bạn cần tư vấn sản phẩm nào?" required />
-          <button className="btn primary" type="submit">Gửi yêu cầu</button>
-          {sent && <p className="ok">Đã mở ứng dụng email của bạn để gửi yêu cầu.</p>}
-        </form>
+        <div className="contact-map reveal">
+          <iframe title="Bản đồ" loading="lazy" src={mapUrl} />
+        </div>
       </div>
     </section>
   )
@@ -324,35 +345,69 @@ function Contact() {
 
 export default function App() {
   const [route, setRoute] = useState(location.hash)
-  useEffect(() => { const h = () => setRoute(location.hash); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
-  if (route.startsWith('#/admin')) return <Admin />
   const [query, setQuery] = useState('')
-  useReveal()
+  const site = useSite()
+  const isAdmin = route.startsWith('#/admin')
+
+  useEffect(() => {
+    const h = () => setRoute(location.hash)
+    window.addEventListener('hashchange', h)
+    return () => window.removeEventListener('hashchange', h)
+  }, [])
+
+  useEffect(() => {
+    document.title = `${site.company.brandName || 'BesCool'} - ${site.company.name}`
+    const icon = document.querySelector('link[rel="icon"]')
+    if (icon && site.company.logo) icon.href = site.company.logo
+  }, [site.company.brandName, site.company.name, site.company.logo])
+
+  useEffect(() => {
+    if (isAdmin) return
+    const els = document.querySelectorAll('.reveal')
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in')
+            io.unobserve(e.target)
+          }
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    )
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [isAdmin, site.categories.length])
+
+  if (isAdmin) return <Admin />
+
   const onNav = (id, instant) => {
     const el = id === 'top' ? document.body : document.getElementById(id)
     if (el) el.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' })
   }
+
   return (
     <>
-      <Header query={query} setQuery={setQuery} onNav={onNav} />
+      <Header company={site.company} query={query} setQuery={setQuery} onNav={onNav} />
       <main>
-        <Hero />
-        <CategoryTiles />
-        <Products query={query} />
-        <About />
-        <Contact />
+        <Hero site={site} />
+        <CategoryTiles categories={site.categories} />
+        <Products query={query} site={site} />
+        <About about={site.about} company={site.company} />
+        <Contact company={site.company} />
       </main>
       <footer className="footer">
         <div className="container">
-          <b>{company.fullName}</b>
-          <p>{company.address} · Hotline: {company.phoneText} · {company.email}</p>
-          <small>© {new Date().getFullYear()} BesCool. Giao diện React dựng lại.</small>
+          <b>{site.company.fullName}</b>
+          <p>{site.company.address} · Hotline: {site.company.phoneText} · {site.company.email}</p>
+          <small>© {new Date().getFullYear()} {site.company.brandName || 'BesCool'}.</small>
         </div>
       </footer>
-      <a className="float-call" href={`tel:${company.phone}`} aria-label="Gọi ngay"><Icon name="phone" size={26} /></a>
+      <a className="float-call" href={`tel:${site.company.phone}`} aria-label="Gọi ngay"><Icon name="phone" size={26} /></a>
     </>
   )
 }
-
-
-
