@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { banners, categories, company } from './data.js'
 import Icon from './Icon.jsx'
 import Admin from './Admin.jsx'
@@ -84,9 +84,36 @@ function Slider() {
   )
 }
 
+function useReveal() {
+  useEffect(() => {
+    const els = document.querySelectorAll('.reveal')
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in')
+            io.unobserve(e.target)
+          }
+        })
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    )
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [])
+}
+
 function Hero() {
   return (
     <section className="hero" id="top">
+      <span className="hero-corner tl" aria-hidden="true" />
+      <span className="hero-corner tr" aria-hidden="true" />
+      <span className="hero-corner bl" aria-hidden="true" />
+      <span className="hero-corner br" aria-hidden="true" />
       <div className="container hero-in">
         <div className="hero-text">
           <span className="badge">Giải pháp kho lạnh chuyên nghiệp</span>
@@ -94,7 +121,7 @@ function Hero() {
           <p>Dàn nóng, dàn lạnh, cụm máy nén Bescool, Copeland, Donpos, Invotech… Tư vấn, lắp đặt và bảo hành tận nơi.</p>
           <div className="actions">
             <a className="btn primary" href="#products">Xem sản phẩm</a>
-            <a className="btn ghost" href={`tel:${company.phone}`}>Gọi {company.phoneText}</a>
+            <a className="btn ghost hero-ghost" href={`tel:${company.phone}`}><Icon name="phone" size={16} /> Gọi {company.phoneText}</a>
           </div>
           <ul className="stats">
             <li><b>100%</b><span>Hàng chính hãng</span></li>
@@ -108,18 +135,22 @@ function Hero() {
   )
 }
 
-function Card({ p, onView }) {
+function Card({ p, onView, index }) {
   return (
-    <article className="card">
-      <div className="thumb"><img loading="lazy" src={p.img} alt={p.name} />
+    <article className="card" style={{ '--i': index }} onClick={() => onView(p)} role="button" tabIndex={0} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onView(p)}>
+      <div className="thumb">
+        <img loading="lazy" src={p.img} alt={p.name} />
         <span className="tag">{p.brand}</span>
+        {p.hp && <span className="hp-badge">{p.hp}</span>}
+        <div className="thumb-overlay">
+          <span className="quick-pill">Xem nhanh</span>
+        </div>
       </div>
       <div className="card-body">
         <h3>{p.name}</h3>
-        {p.hp && <span className="hp">Công suất: {p.hp}</span>}
-        <div className="card-actions">
-          <button className="btn small" onClick={() => onView(p)}>Xem nhanh</button>
-          <a className="btn small primary" href={`tel:${company.phone}`}>Báo giá</a>
+        <div className="card-meta">
+          {p.hp && <span className="hp">Công suất: {p.hp}</span>}
+          {p.price && <span className="price">{p.price}</span>}
         </div>
       </div>
     </article>
@@ -138,18 +169,34 @@ function Modal({ p, onClose }) {
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <button className="close" onClick={onClose} aria-label="Đóng">✕</button>
-        <img src={p.img} alt={p.name} />
-        <div>
+        <div className="modal-media">
+          <img src={p.img} alt={p.name} />
+        </div>
+        <div className="modal-info">
           <span className="tag static">{cat?.name}</span>
           <h2>{p.name}</h2>
-          <p>Thương hiệu: <b>{p.brand}</b></p>
-          {p.price && <p>Giá: <b>{p.price}</b></p>}
-          {p.desc && <p>{p.desc}</p>}
-          {p.hp && <p>Công suất: <b>{p.hp}</b></p>}
-          <p>Liên hệ để nhận báo giá tốt nhất và tư vấn cấu hình phù hợp với kho lạnh của bạn.</p>
+          <div className="modal-specs">
+            <div className="spec-box brand-box">
+              <span className="spec-label"><Icon name="shield" size={14} /> Thương hiệu</span>
+              <strong className="spec-val">{p.brand || '—'}</strong>
+            </div>
+            {p.hp && (
+              <div className="spec-box power-box">
+                <span className="spec-label"><Icon name="chip" size={14} /> Công suất</span>
+                <strong className="spec-val">{p.hp}</strong>
+              </div>
+            )}
+            {p.price && (
+              <div className="spec-box price-box">
+                <span className="spec-label">Giá tham khảo</span>
+                <strong className="spec-val">{p.price}</strong>
+              </div>
+            )}
+          </div>
+          {p.desc && <p className="modal-desc">{p.desc}</p>}
+          <p className="modal-note">Liên hệ để được tư vấn cấu hình phù hợp với kho lạnh của bạn.</p>
           <div className="actions">
             <a className="btn primary" href={`tel:${company.phone}`}><Icon name="phone" size={16} /> {company.phoneText}</a>
-            {p.url && <a className="btn ghost dark" href={p.url} target="_blank" rel="noreferrer">Trang gốc</a>}
           </div>
         </div>
       </div>
@@ -176,7 +223,7 @@ function Products({ query }) {
   return (
     <section className="section" id="products">
       <div className="container">
-        <div className="sec-head"><h2>Sản phẩm</h2><p>Chọn danh mục để tìm thiết bị phù hợp</p></div>
+        <div className="sec-head reveal"><span className="eyebrow">Danh mục thiết bị</span><h2>Sản phẩm</h2><p>Chọn danh mục để tìm thiết bị phù hợp</p></div>
         <div className="cats">
           <button className={cat === 'all' ? 'chip on' : 'chip'} onClick={() => setCat('all')}>Tất cả</button>
           {categories.map((c) => (
@@ -195,7 +242,9 @@ function Products({ query }) {
           <span className="count">{list.length} sản phẩm</span>
         </div>
         {list.length ? (
-          <div className="grid">{list.map((p) => <Card key={p.id} p={p} onView={setView} />)}</div>
+          <div className="grid" key={`${cat}-${brand}-${sort}-${query}`}>
+            {list.map((p, idx) => <Card key={p.id} p={p} index={idx} onView={setView} />)}
+          </div>
         ) : <p className="empty">Không tìm thấy sản phẩm phù hợp.</p>}
       </div>
       <Modal p={view} onClose={() => setView(null)} />
@@ -206,10 +255,10 @@ function Products({ query }) {
 function CategoryTiles() {
   const products = useProducts()
   return (
-    <section className="section alt">
+    <section className="section alt tiles-sec">
       <div className="container tiles">
-        {categories.map((c) => (
-          <a key={c.id} className="tile" href="#products">
+        {categories.map((c, idx) => (
+          <a key={c.id} className="tile reveal" style={{ '--d': `${idx * 70}ms` }} href="#products">
             <span className="ico"><Icon name={c.icon} size={28} /></span>
             <h3>{c.name}</h3>
             <small>{c.sub.length ? c.sub.join(' · ') : `${products.filter((p) => p.category === c.id).length} sản phẩm`}</small>
@@ -228,11 +277,11 @@ function About() {
     ['message', 'Hỗ trợ tận tâm', 'Luôn sẵn sàng qua hotline và Facebook.'],
   ]
   return (
-    <section className="section alt" id="about">
+    <section className="section dark-sec" id="about">
       <div className="container">
-        <div className="sec-head"><h2>Vì sao chọn Nam Thuận Phát</h2><p>{company.fullName}</p></div>
+        <div className="sec-head light reveal"><span className="eyebrow gold">Cam kết chất lượng</span><h2>Vì sao chọn Nam Thuận Phát</h2><p>{company.fullName}</p></div>
         <div className="why">
-          {items.map(([i, t, d]) => <div key={t} className="why-item"><span><Icon name={i} size={30} /></span><h3>{t}</h3><p>{d}</p></div>)}
+          {items.map(([i, t, d], idx) => <div key={t} className="why-item reveal" style={{ '--d': `${idx * 80}ms` }}><span><Icon name={i} size={30} /></span><h3>{t}</h3><p>{d}</p></div>)}
         </div>
       </div>
     </section>
@@ -245,14 +294,14 @@ function Contact() {
     e.preventDefault()
     const f = new FormData(e.target)
     const body = `Họ tên: ${f.get('name')}\nSĐT: ${f.get('phone')}\n\n${f.get('msg')}`
-    window.location.href = `mailto:${company.email}?subject=${encodeURIComponent('Yêu cầu báo giá')}&body=${encodeURIComponent(body)}`
+    window.location.href = `mailto:${company.email}?subject=${encodeURIComponent('Yêu cầu tư vấn')}&body=${encodeURIComponent(body)}`
     setSent(true)
   }
   return (
     <section className="section" id="contact">
       <div className="container contact">
         <div>
-          <div className="sec-head left"><h2>Liên hệ</h2><p>Nhận báo giá và tư vấn miễn phí</p></div>
+          <div className="sec-head left"><h2>Liên hệ</h2><p>Liên hệ để được tư vấn miễn phí</p></div>
           <ul className="info">
             <li><Icon name="pin" /> {company.address}</li>
             <li><Icon name="phone" /> <a href={`tel:${company.phone}`}>{company.phoneText}</a></li>
@@ -278,6 +327,7 @@ export default function App() {
   useEffect(() => { const h = () => setRoute(location.hash); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
   if (route.startsWith('#/admin')) return <Admin />
   const [query, setQuery] = useState('')
+  useReveal()
   const onNav = (id, instant) => {
     const el = id === 'top' ? document.body : document.getElementById(id)
     if (el) el.scrollIntoView({ behavior: instant ? 'auto' : 'smooth' })
